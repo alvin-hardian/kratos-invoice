@@ -74,7 +74,7 @@ tr { page-break-inside: avoid; }
 {% endfor %}
 </tbody></table>
 <div class="totals-wrap"><table class="totals"><tr><td>Subtotal</td><td>{{ d.subtotal|idr }}</td></tr>
-<tr><td>Discount</td><td>− {{ d.discount_amount|idr }}</td></tr>
+<tr><td>Discount</td><td>&ndash; {{ d.discount_amount|idr }}</td></tr>
 {% for t in d.tax_breakdown|json_decode %}<tr><td>Tax {{ t.rate }}%</td><td>{{ t.tax|idr }}</td></tr>{% endfor %}
 <tr class="grand"><td>Total</td><td>{{ d.total|idr }}</td></tr>
 <tr><td>Requested down payment{% if d.dp_due_date %} (due {{ d.dp_due_date }}){% endif %}</td><td>{{ d.dp_amount|idr }}</td></tr>
