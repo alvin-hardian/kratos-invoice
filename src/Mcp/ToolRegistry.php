@@ -21,7 +21,7 @@ final class ToolRegistry
         'issue_quotation', 'set_quotation_status', 'duplicate_quotation',
         'convert_quotation_to_invoice',
         'create_invoice_draft', 'update_invoice_draft',
-        'issue_invoice', 'cancel_invoice',
+        'issue_invoice', 'cancel_invoice', 'archive_invoice',
         'record_payment', 'void_payment',
     ];
 
@@ -103,7 +103,7 @@ final class ToolRegistry
             ['name' => 'get_product', 'description' => 'Single reusable item.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
             ['name' => 'list_quotations', 'description' => 'Search quotations with customer + total.', 'inputSchema' => ['type' => 'object', 'properties' => ['s' => ['type' => 'string'], 'status' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'default' => 50]]]],
             ['name' => 'get_quotation', 'description' => 'Full quotation: sections, lines, banks, totals, audit log.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
-            ['name' => 'list_invoices', 'description' => 'Search invoices with paid/balance.', 'inputSchema' => ['type' => 'object', 'properties' => ['s' => ['type' => 'string'], 'status' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'default' => 50]]]],
+            ['name' => 'list_invoices', 'description' => 'Search invoices with paid/balance (archived invoices hidden by default).', 'inputSchema' => ['type' => 'object', 'properties' => ['s' => ['type' => 'string'], 'status' => ['type' => 'string'], 'arch' => ['type' => 'string', 'description' => 'archived filter: 0|1, omit for active only, "all" for everything'], 'limit' => ['type' => 'integer', 'default' => 50]]]],
             ['name' => 'get_invoice', 'description' => 'Full invoice: sections, lines, banks, payments, balance, audit log.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
             ['name' => 'get_summary', 'description' => 'Period aggregates (issued/paid/outstanding/overdue/DP) + invoice rows.', 'inputSchema' => ['type' => 'object', 'properties' => ['from' => ['type' => 'string'], 'to' => ['type' => 'string'], 'customer_id' => ['type' => 'integer'], 's' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'default' => 100]]]],
             ['name' => 'get_invoice_pdf', 'description' => 'Render an invoice as PDF (same document as the web Preview PDF). Returns filename, size and base64 content.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer', 'description' => 'Invoice id']]]],
@@ -121,6 +121,7 @@ final class ToolRegistry
             ['name' => 'update_invoice_draft', 'description' => 'Update a draft invoice, or an issued invoice with no recorded payments.', 'inputSchema' => ['type' => 'object', 'required' => ['id', 'customer_id', 'doc_date', 'sections'], 'properties' => array_merge(['id' => ['type' => 'integer']], self::docProps('due_date'), ['show_signature' => ['type' => 'boolean', 'description' => 'Show signature placeholder on the invoice PDF (director name comes from server .env)']])]],
             ['name' => 'issue_invoice', 'description' => 'Issue a draft invoice (assigns number INV-YYMMNNN).', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]],
             ['name' => 'cancel_invoice', 'description' => 'Cancel an issued invoice (blocked with active payments).', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer'], 'reason' => ['type' => 'string']]]],
+            ['name' => 'archive_invoice', 'description' => 'Archive (hide) or unarchive a cancelled invoice. Archiving never deletes data.', 'inputSchema' => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer'], 'archived' => ['type' => 'boolean', 'default' => true, 'description' => 'true to archive, false to unarchive']]]],
             ['name' => 'record_payment', 'description' => 'Record a manual payment (dp/balance/other) with overpay + DP-cap protection.', 'inputSchema' => ['type' => 'object', 'required' => ['invoice_id', 'amount'], 'properties' => ['invoice_id' => ['type' => 'integer'], 'amount' => ['type' => ['integer', 'string'], 'description' => 'Whole IDR'], 'pay_date' => ['type' => 'string'], 'method' => ['type' => 'string', 'default' => 'Transfer'], 'purpose' => ['type' => 'string', 'enum' => ['dp', 'balance', 'other'], 'default' => 'balance'], 'reference' => ['type' => 'string'], 'note' => ['type' => 'string']]]],
             ['name' => 'void_payment', 'description' => 'Void a payment with reason.', 'inputSchema' => ['type' => 'object', 'required' => ['payment_id'], 'properties' => ['payment_id' => ['type' => 'integer'], 'reason' => ['type' => 'string']]]],
         ];
@@ -156,6 +157,7 @@ final class ToolRegistry
             'update_invoice_draft' => self::saveDraft($db, 'invoice', (int)($args['id'] ?? 0), $args),
             'issue_invoice' => self::issue($db, 'invoice', (int)($args['id'] ?? 0)),
             'cancel_invoice' => self::cancelInvoice($db, $args),
+            'archive_invoice' => self::archiveInvoice($db, $args),
             'record_payment' => self::recordPayment($db, $args),
             'void_payment' => self::voidPayment($db, $args),
             default => throw new RuntimeException("Unknown tool: $name"),
@@ -229,7 +231,7 @@ final class ToolRegistry
         $c = $st->fetch();
         if (!$c) throw new RuntimeException('Customer not found.');
         $q = $db->prepare('SELECT id, number, status, doc_date, total FROM quotations WHERE customer_id=? ORDER BY id DESC LIMIT 50'); $q->execute([$id]);
-        $i = $db->prepare('SELECT id, number, status, doc_date, total FROM invoices WHERE customer_id=? ORDER BY id DESC LIMIT 50'); $i->execute([$id]);
+        $i = $db->prepare('SELECT id, number, status, archived, doc_date, total FROM invoices WHERE customer_id=? AND archived=0 ORDER BY id DESC LIMIT 50'); $i->execute([$id]);
         return ['customer' => $c, 'quotations' => $q->fetchAll(), 'invoices' => $i->fetchAll()];
     }
 
@@ -256,9 +258,11 @@ final class ToolRegistry
     private static function listInvoices(PDO $db, array $args): array
     {
         $where = '1=1'; $par = [];
-        if (!empty($args['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_fill(0, 3, '%' . $args['s'] . '%'); }
+        $arch = $args['arch'] ?? '0';
+        if ($arch === '0' || $arch === '1' || is_int($arch)) { $where .= ' AND i.archived=?'; $par[] = (int)$arch; }
+        if (!empty($args['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_merge($par, array_fill(0, 3, '%' . $args['s'] . '%')); }
         if (!empty($args['status'])) { $where .= ' AND i.status=?'; $par[] = $args['status']; }
-        $st = $db->prepare("SELECT i.id, i.number, i.status, i.doc_date, i.due_date, i.total, c.name customer_name, COALESCE(p.paid,0) paid, GREATEST(i.total - COALESCE(p.paid,0),0) balance FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN (SELECT invoice_id, SUM(amount) paid FROM payments WHERE voided_at IS NULL GROUP BY invoice_id) p ON p.invoice_id=i.id WHERE $where ORDER BY i.id DESC LIMIT " . self::limit($args));
+        $st = $db->prepare("SELECT i.id, i.number, i.status, i.archived, i.doc_date, i.due_date, i.total, c.name customer_name, COALESCE(p.paid,0) paid, GREATEST(i.total - COALESCE(p.paid,0),0) balance FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN (SELECT invoice_id, SUM(amount) paid FROM payments WHERE voided_at IS NULL GROUP BY invoice_id) p ON p.invoice_id=i.id WHERE $where ORDER BY i.id DESC LIMIT " . self::limit($args));
         $st->execute($par);
         return $st->fetchAll();
     }
@@ -498,6 +502,21 @@ final class ToolRegistry
         if ($st->rowCount() === 0) throw new RuntimeException('Only issued invoices can be cancelled.');
         Repo::audit($db, 'invoice', $id, 'mcp_cancel', Auth::actorId(), isset($args['reason']) ? (string)$args['reason'] : null);
         return ['id' => $id, 'status' => 'cancelled'];
+    }
+
+    private static function archiveInvoice(PDO $db, array $args): array
+    {
+        $id = (int)($args['id'] ?? 0);
+        if ($id <= 0) throw new RuntimeException('id is required.');
+        $archived = array_key_exists('archived', $args) ? ((bool)$args['archived'] ? 1 : 0) : 1;
+        $st = $db->prepare('SELECT status FROM invoices WHERE id=?');
+        $st->execute([$id]);
+        $row = $st->fetch();
+        if (!$row) throw new RuntimeException('Invoice not found.');
+        if ($archived && $row['status'] !== 'cancelled') throw new RuntimeException('Only cancelled invoices can be archived.');
+        $db->prepare('UPDATE invoices SET archived=? WHERE id=?')->execute([$archived, $id]);
+        Repo::audit($db, 'invoice', $id, $archived ? 'mcp_archive' : 'mcp_unarchive', Auth::actorId(), null);
+        return ['id' => $id, 'archived' => $archived];
     }
 
     private static function recordPayment(PDO $db, array $args): array

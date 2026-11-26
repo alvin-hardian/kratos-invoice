@@ -32,10 +32,11 @@ final class McpTest extends TestCase
     {
         $r = McpRouter::handleSingle(['jsonrpc' => '2.0', 'id' => 4, 'method' => 'tools/list'], null);
         $names = array_column($r['result']['tools'], 'name');
-        foreach (['dashboard_stats', 'get_invoice', 'get_summary', 'preview_calculation', 'create_quotation_draft', 'convert_quotation_to_invoice', 'record_payment', 'void_payment'] as $t) {
+        foreach (['dashboard_stats', 'get_invoice', 'get_summary', 'preview_calculation', 'create_quotation_draft', 'convert_quotation_to_invoice', 'record_payment', 'void_payment', 'archive_invoice'] as $t) {
             $this->assertContains($t, $names, "missing tool $t");
         }
         $this->assertTrue(ToolRegistry::isWrite('record_payment'));
+        $this->assertTrue(ToolRegistry::isWrite('archive_invoice'));
         $this->assertFalse(ToolRegistry::isWrite('get_summary'));
     }
 

@@ -9,6 +9,7 @@
       <div class="inv-badges">
         <span class="inline-block rounded px-2 py-0.5 text-xs font-medium text-white badge-{{ display }}">{{ display }}</span>
         {% if d.overdue %}<span class="inline-block rounded bg-red-600 px-2 py-0.5 text-xs font-medium text-white">overdue</span>{% endif %}
+        {% if d.archived %}<span class="inline-block rounded bg-slate-500 px-2 py-0.5 text-xs font-medium text-white">archived</span>{% endif %}
       </div>
       <div class="mt-1 text-xs text-slate-500">Doc status: {{ d.status }}{% if display != d.status and d.status != 'cancelled' %} · payment: {{ display }}{% endif %}</div>
     </div>
@@ -31,6 +32,8 @@
     <form style="display:inline" method="post" action="/invoices/{{ d.id }}/issue">{{ csrf() }}<button class="btn btn-primary btn-sm" onclick="return confirm('Issue invoice?')">Issue</button></form>
     <form style="display:inline" method="post" action="/invoices/{{ d.id }}/delete">{{ csrf() }}<button class="btn btn-danger btn-sm" onclick="return confirm('Delete draft?')">Delete</button></form>{% endif %}
     {% if d.status=='issued' %}<form style="display:inline" method="post" action="/invoices/{{ d.id }}/cancel">{{ csrf() }}<input type="hidden" name="reason" value="cancelled from UI"><button class="btn btn-danger btn-sm" onclick="return confirm('Cancel invoice?')">Cancel</button></form>{% endif %}
+    {% if d.status=='cancelled' and not d.archived %}<form style="display:inline" method="post" action="/invoices/{{ d.id }}/archive">{{ csrf() }}<button class="btn btn-default btn-sm" onclick="return confirm('Archive this cancelled invoice? It will be hidden from invoice lists.')">Archive</button></form>{% endif %}
+    {% if d.archived %}<form style="display:inline" method="post" action="/invoices/{{ d.id }}/unarchive">{{ csrf() }}<button class="btn btn-default btn-sm" onclick="return confirm('Restore this invoice to invoice lists?')">Unarchive</button></form>{% endif %}
     <a class="btn btn-default btn-sm" href="/invoices/{{ d.id }}/pdf" target="_blank">Preview PDF</a>
     <a class="btn btn-default btn-sm" href="/invoices/{{ d.id }}/pdf?dl=1">Download</a>
   </div>

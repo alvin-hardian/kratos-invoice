@@ -193,11 +193,12 @@ CREATE TABLE IF NOT EXISTS invoices (
   terms TEXT NULL,
   show_signature TINYINT(1) NOT NULL DEFAULT 0,
   cancel_reason VARCHAR(255) NULL,
+  archived TINYINT(1) NOT NULL DEFAULT 0,
   created_by INT UNSIGNED NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_i_cust FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
-  INDEX idx_i_status (status), INDEX idx_i_date (doc_date), INDEX idx_i_num (number)
+  INDEX idx_i_status (status), INDEX idx_i_date (doc_date), INDEX idx_i_num (number), INDEX idx_i_arch (archived)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS invoice_sections (

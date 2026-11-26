@@ -23,6 +23,21 @@ try {
 } catch (\Throwable $e) {
     echo 'Schema check skipped: ' . $e->getMessage() . "\n";
 }
+// Archived invoices (hide cancelled documents from lists).
+try {
+    $has = $pdo->query("SHOW COLUMNS FROM invoices LIKE 'archived'")->fetch();
+    if (!$has) {
+        echo "Adding invoices.archived\n";
+        $pdo->exec('ALTER TABLE invoices ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    $idx = $pdo->query("SHOW INDEX FROM invoices WHERE Key_name='idx_i_arch'")->fetch();
+    if (!$idx) {
+        echo "Adding invoices index idx_i_arch\n";
+        $pdo->exec('ALTER TABLE invoices ADD INDEX idx_i_arch (archived)');
+    }
+} catch (\Throwable $e) {
+    echo 'Archived-column check skipped: ' . $e->getMessage() . "\n";
+}
 // 'rejected' quotation status removed: fold legacy rows into cancelled, then shrink ENUM.
 try {
     $col = $pdo->query("SHOW COLUMNS FROM quotations LIKE 'status'")->fetch();

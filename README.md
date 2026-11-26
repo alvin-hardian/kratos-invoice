@@ -43,7 +43,7 @@ Open http://127.0.0.1:8099/login
 ## Key workflows
 - Quotations: new → save draft (sections required, every line in a section) → issue (QT-2608001) → accept/cancel → convert (one invoice per quotation, duplicate-safe) → invoice draft → issue (INV-2608001).
 - Editor: customer select + inline create, reusable-product insert (defaults only, free unit-price/qty/unit/mult edit; totals always computed), per-line multiplier toggle, waived checkbox (Rp0 + Waived/Compliment/Included label, basis hidden in PDF), document discount (fixed/% pre-tax), DP terms (%/fixed), multi-bank select with preview, live totals.
-- Invoices: manual payments (dp/balance/other) with overpay + dp-cap protection (transactions), void with reason, cancel blocked with active payments.
+- Invoices: manual payments (dp/balance/other) with overpay + dp-cap protection (transactions), void with reason, cancel blocked with active payments. Cancelled invoices can be archived (hidden from lists, data kept) via the invoice page; the invoice list filters Active / Archived / All.
 - Summary: date range + customer filter, full-dataset aggregates, invoice table + CSV export with same filters.
 
 ## Calculation policy
@@ -52,10 +52,10 @@ Line = waived ? 0 : round(qty × [mult ×] price) → subtotal → discount pre-
 ## MCP (Model Context Protocol, Streamable HTTP)
 
 Exposes the app to AI agents over `POST /mcp` (JSON-RPC 2.0, native PHP, no extra runtime).
-27 tools reusing the same `DocService`/`Calculator` validation, transactions and totals as the web UI:
+28 tools reusing the same `DocService`/`Calculator` validation, transactions and totals as the web UI:
 reads (`dashboard_stats`, `list/get_*`, `get_summary`, `preview_calculation`, `get_invoice_pdf`, `get_quotation_pdf`) + writes
 (`create/update_customer`, `create/update/issue/duplicate/convert` quotations & invoices,
-`set_quotation_status`, `cancel_invoice`, `record/void_payment`).
+`set_quotation_status`, `cancel_invoice`, `archive_invoice`, `record/void_payment`).
 
 Setup:
 ```

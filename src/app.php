@@ -68,7 +68,7 @@ $app->get('/', function ($req, $res) use ($db, $twig) {
     $await = $db->query("SELECT COUNT(*) c FROM quotations WHERE status='issued'")->fetch()['c'] ?? 0;
     $dpdue = $db->query("SELECT COALESCE(SUM(GREATEST(i.dp_amount - COALESCE(d.dp,0),0)),0) d FROM invoices i LEFT JOIN (SELECT invoice_id, SUM(amount) dp FROM payments WHERE purpose='dp' AND voided_at IS NULL GROUP BY invoice_id) d ON d.invoice_id=i.id WHERE i.status='issued' AND i.dp_type != 'none' AND i.dp_amount > COALESCE(d.dp,0)")->fetch()['d'] ?? 0;
     $recent_q = $db->query("SELECT q.*, c.name customer_name FROM quotations q LEFT JOIN customers c ON c.id=q.customer_id ORDER BY q.id DESC LIMIT 5")->fetchAll();
-    $recent_i = $db->query("SELECT i.*, c.name customer_name FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id ORDER BY i.id DESC LIMIT 5")->fetchAll();
+    $recent_i = $db->query("SELECT i.*, c.name customer_name FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id WHERE i.archived=0 ORDER BY i.id DESC LIMIT 5")->fetchAll();
     return $twig->render($res, 'dashboard.twig', compact('out','over','month','await','dpdue','recent_q','recent_i'));
 });
 
@@ -111,7 +111,7 @@ $app->get('/customers/{id}', function ($req, $res, $a) use ($db, $twig) {
     $st = $db->prepare('SELECT * FROM customers WHERE id=?'); $st->execute([$a['id']]);
     $c = $st->fetch();
     $q = $db->prepare('SELECT * FROM quotations WHERE customer_id=? ORDER BY id DESC'); $q->execute([$a['id']]);
-    $i = $db->prepare('SELECT * FROM invoices WHERE customer_id=? ORDER BY id DESC'); $i->execute([$a['id']]);
+    $i = $db->prepare('SELECT * FROM invoices WHERE customer_id=? AND archived=0 ORDER BY id DESC'); $i->execute([$a['id']]);
     return $twig->render($res, 'customer_detail.twig', ['c' => $c, 'quotes' => $q->fetchAll(), 'invoices' => $i->fetchAll()]);
 });
 
@@ -356,8 +356,10 @@ $app->post('/quotations/{id}/convert', function ($req, $res, $a) use ($db) {
 // ---- Invoices ----
 $app->get('/invoices', function ($req, $res) use ($db, $twig) {
     $q = $req->getQueryParams();
+    $arch = $q['arch'] ?? '0';
     $where = '1=1'; $par = [];
-    if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_fill(0, 3, '%' . $q['s'] . '%'); }
+    if ($arch === '0' || $arch === '1') { $where .= ' AND i.archived=?'; $par[] = (int)$arch; }
+    if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_merge($par, array_fill(0, 3, '%' . $q['s'] . '%')); }
     if (!empty($q['status'])) { $where .= ' AND i.status=?'; $par[] = $q['status']; }
     if (!empty($q['pay'])) {
         if ($q['pay'] === 'paid') { $where .= ' AND i.status!=? AND (i.total-COALESCE(p.paid,0))<=0'; $par[] = 'cancelled'; }
@@ -451,6 +453,26 @@ $app->post('/invoices/{id}/cancel', function ($req, $res, $a) use ($db) {
     flash('Invoice cancelled.');
     return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
 });
+// Archive hides cancelled invoices from lists; it never deletes anything.
+$app->post('/invoices/{id}/archive', function ($req, $res, $a) use ($db) {
+    if (!check_csrf((array)$req->getParsedBody())) return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
+    $st = $db->prepare('SELECT status FROM invoices WHERE id=?'); $st->execute([$a['id']]);
+    if (($st->fetch()['status'] ?? null) !== 'cancelled') {
+        flash('Only cancelled invoices can be archived.', 'danger');
+        return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
+    }
+    $db->prepare('UPDATE invoices SET archived=1 WHERE id=?')->execute([$a['id']]);
+    Repo::audit($db, 'invoice', (int)$a['id'], 'archive', $_SESSION['uid'] ?? null, null);
+    flash('Invoice archived — hidden from invoice lists.');
+    return $res->withHeader('Location', '/invoices')->withStatus(302);
+});
+$app->post('/invoices/{id}/unarchive', function ($req, $res, $a) use ($db) {
+    if (!check_csrf((array)$req->getParsedBody())) return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
+    $db->prepare('UPDATE invoices SET archived=0 WHERE id=?')->execute([$a['id']]);
+    Repo::audit($db, 'invoice', (int)$a['id'], 'unarchive', $_SESSION['uid'] ?? null, null);
+    flash('Invoice restored to invoice lists.');
+    return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
+});
 $app->post('/invoices/{id}/delete', function ($req, $res, $a) use ($db) {
     if (!check_csrf((array)$req->getParsedBody())) return $res->withHeader('Location', '/invoices')->withStatus(302);
     $st = $db->prepare('SELECT status FROM invoices WHERE id=?'); $st->execute([$a['id']]);
@@ -532,8 +554,10 @@ $app->get('/api/grid/quotations', function ($req, $res) use ($db) {
 });
 $app->get('/api/grid/invoices', function ($req, $res) use ($db) {
     $q = $req->getQueryParams();
+    $arch = $q['arch'] ?? '0';
     $where = '1=1'; $par = [];
-    if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_fill(0, 3, '%' . $q['s'] . '%'); }
+    if ($arch === '0' || $arch === '1') { $where .= ' AND i.archived=?'; $par[] = (int)$arch; }
+    if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_merge($par, array_fill(0, 3, '%' . $q['s'] . '%')); }
     if (!empty($q['status'])) { $where .= ' AND i.status=?'; $par[] = $q['status']; }
     if (!empty($q['pay'])) {
         if ($q['pay'] === 'paid') $where .= ' AND i.status!=? AND (i.total-COALESCE(p.paid,0))<=0';
@@ -542,7 +566,7 @@ $app->get('/api/grid/invoices', function ($req, $res) use ($db) {
         elseif ($q['pay'] === 'overdue') $where .= " AND i.status='issued' AND i.due_date IS NOT NULL AND i.due_date<CURDATE() AND (i.total-COALESCE(p.paid,0))>0";
         if ($q['pay'] === 'paid') $par[] = 'cancelled';
     }
-    $st = $db->prepare("SELECT i.id, i.number, i.status, i.doc_date, i.due_date, i.total, c.name customer_name, COALESCE(p.paid,0) paid FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN (SELECT invoice_id, SUM(amount) paid FROM payments WHERE voided_at IS NULL GROUP BY invoice_id) p ON p.invoice_id=i.id WHERE $where ORDER BY i.id DESC");
+    $st = $db->prepare("SELECT i.id, i.number, i.status, i.archived, i.doc_date, i.due_date, i.total, c.name customer_name, COALESCE(p.paid,0) paid FROM invoices i LEFT JOIN customers c ON c.id=i.customer_id LEFT JOIN (SELECT invoice_id, SUM(amount) paid FROM payments WHERE voided_at IS NULL GROUP BY invoice_id) p ON p.invoice_id=i.id WHERE $where ORDER BY i.id DESC");
     $st->execute($par);
     $today = date('Y-m-d');
     $rows = array_map(function ($r) use ($today) {
@@ -554,7 +578,7 @@ $app->get('/api/grid/invoices', function ($req, $res) use ($db) {
             'total_num' => (int)$r['total'], 'total' => Format::idr((int)$r['total']),
             'paid_num' => $paid, 'paid' => Format::idr($paid),
             'bal_num' => $bal, 'balance' => Format::idr($bal),
-            'status' => $r['status'], 'payst' => $payst,
+            'status' => $r['status'], 'payst' => $payst, 'archived' => (int)$r['archived'],
             'display' => invoice_display_state($r['status'], (int)$r['total'], $paid, $r['due_date'] ?? null, $today),
             'overdue' => ($r['status'] === 'issued' && $r['due_date'] && $r['due_date'] < $today && $bal > 0)];
     }, $st->fetchAll());
