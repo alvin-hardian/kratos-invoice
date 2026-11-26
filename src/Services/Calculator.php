@@ -109,7 +109,9 @@ final class Calculator
             if (!is_array($lines) || count($lines) === 0) $errors[] = 'Section "' . ($sec['title'] ?? ($si+1)) . '" must contain at least one item.';
             foreach ($lines as $li => $l) {
                 $lineCount++;
-                if (trim((string)($l['description'] ?? '')) === '') $errors[] = "Line " . ($li+1) . " in section " . ($si+1) . " needs a description.";
+                // A picked product renders its name as the title, so free-text
+                // description is only required when no product is attached.
+                if (trim((string)($l['description'] ?? '')) === '' && empty($l['product_id'])) $errors[] = "Line " . ($li+1) . " in section " . ($si+1) . " needs a description.";
                 $q = (float)($l['quantity'] ?? 0);
                 if ($q <= 0) $errors[] = "Quantity must be > 0 (section " . ($si+1) . ", line " . ($li+1) . ").";
                 if ((int)($l['unit_price'] ?? 0) < 0) $errors[] = 'Unit price cannot be negative.';

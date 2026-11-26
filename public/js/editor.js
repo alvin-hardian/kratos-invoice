@@ -26,12 +26,15 @@ function calcAll(sections, dt, dv, pt, pv){
   return {amounts,subtotal,disc,taxTotal,total,dp,remain:total-dp,breakdown:Object.values(bd)};
 }
 function esc(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// A line's description is off when the user explicitly unchecked it (show_desc=0).
+// Saved documents have no show_desc field, so their state comes from the text.
+function showDesc(l){ return l.show_desc === undefined || l.show_desc === null ? !!(l.description || '').trim() : !!l.show_desc; }
 function taxOptions(sel){ let h='<option value="">No tax</option>'; (E.taxes||[]).forEach(t=>{ h+=`<option value="${t.id}" data-rate="${t.rate}" ${String(sel)===String(t.id)?'selected':''}>${esc(t.label)}</option>`;}); return h; }
 function applyProduct(si, li, p) {
   const line = E.sections[si].lines[li];
   line.product_id = p.id || null;
   line.product_name = p.name || '';
-  if (!line.description) line.description = p.description || p.name;
+  if (!line.description && line.show_desc !== 0) line.description = p.description || p.name;
   line.unit_label = p.unit_label; line.unit_price = p.unit_price;
   line.mult_enabled = p.mult_enabled_default ? 1 : 0;
   line.mult_label = p.mult_label || 'days'; line.mult_value = p.mult_value || 1;
@@ -44,9 +47,9 @@ function applyProduct(si, li, p) {
     const set = (f, v) => { const el = card.querySelector(`[data-f="${f}"]`); if (el) el.value = v ?? ''; };
     set('description', line.description);
     const sc = card.querySelector('[data-f="show_desc"]');
-    if (sc) sc.checked = !!(line.description || line.show_desc);
+    if (sc) sc.checked = showDesc(line);
     const dctl = card.querySelector('.desc-ctl');
-    if (dctl) dctl.style.display = (line.description || line.show_desc) ? '' : 'none';
+    if (dctl) dctl.style.display = showDesc(line) ? '' : 'none';
     set('unit_label', line.unit_label);
     set('unit_price', line.unit_price);
     const tax = card.querySelector('[data-f="tax_rate_id"]');
@@ -141,8 +144,8 @@ function render(){
       c.innerHTML=`
       <div class="mb-2"><select class="prod-pick field" data-s="${si}" data-l="${li}" placeholder="Type to search products, or describe a custom line below…"></select></div>
       <div class="grid grid-cols-2 md:grid-cols-12 gap-2">
-        <div class="col-span-2 md:col-span-12"><label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="show_desc" ${l.description||l.show_desc?'checked':''}> Description</label>
-        <span class="desc-ctl mt-1 block" style="${l.description||l.show_desc?'':'display:none'}"><textarea class="field" rows="2" data-s="${si}" data-l="${li}" data-f="description" placeholder="Description *">${esc(l.description)}</textarea></span></div>
+        <div class="col-span-2 md:col-span-12"><label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="show_desc" ${showDesc(l)?'checked':''}> Description</label>
+        <span class="desc-ctl mt-1 block" style="${showDesc(l)?'':'display:none'}"><textarea class="field" rows="2" data-s="${si}" data-l="${li}" data-f="description" placeholder="Description">${esc(l._desc ?? l.description)}</textarea></span></div>
         <div class="md:col-span-2"><label class="text-xs font-medium text-slate-600">Qty<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="quantity" value="${esc(fmtQty(l.quantity ?? 1, l.unit_label))}"></label></div>
         <div class="md:col-span-2"><label class="text-xs font-medium text-slate-600">Unit<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_label" value="${esc(l.unit_label||'pcs')}" list="units"></label></div>
         <div class="md:col-span-3"><label class="text-xs font-medium text-slate-600">Unit price (IDR)<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_price" value="${esc(l.unit_price??0)}"></label></div>
@@ -172,6 +175,15 @@ function bind(){
       else { const l=E.sections[s].lines[+el.dataset.l];
         if(el.type==='checkbox'){
           l[f]=el.checked?1:0;
+          // Unchecking Description means "none for this line": keep the typed
+          // text aside so re-checking restores it, but submit it as empty.
+          if(f==='show_desc'){
+            if(el.checked){ if(l._desc !== undefined){ l.description = l._desc; delete l._desc; } }
+            else { l._desc = l.description || ''; l.description = ''; }
+            const card0 = el.closest('.rounded-lg');
+            const ta = card0 ? card0.querySelector('[data-f="description"]') : null;
+            if(ta) ta.value = l.description || '';
+          }
           // show/hide the dependent controls inline instead of re-rendering
           const card=el.closest('.rounded-lg');
           if(card){
@@ -220,7 +232,14 @@ document.getElementById('doc-form').onsubmit=function(ev){
   E.sections.forEach((sec, si) => {
     if (!String(sec.title || '').trim()) bad.push([`sec-title-${si}`, `Section ${si+1} needs a title.`]);
     sec.lines.forEach((l, li) => {
-      if (!String(l.description || '').trim()) { l.show_desc = 1; bad.push([`sec-line-${si}-${li}`, `Item ${li+1} in section ${si+1} needs a description.`]); }
+      // A picked product supplies the line title, so description is only
+      // mandatory when no product is attached. Unchecking "Description"
+      // clears it on purpose — never force the box back on for product lines.
+      if (!String(l.description || '').trim() && !l.product_id) {
+        l.show_desc = 1;
+        if (l._desc) { l.description = l._desc; delete l._desc; }
+        bad.push([`sec-line-${si}-${li}`, `Item ${li+1} in section ${si+1} needs a description (or pick a product).`]);
+      }
     });
   });
   if (!E.sections.length || !E.sections.some(s => s.lines.length)) bad.push(['add-section', 'Add at least one item.']);

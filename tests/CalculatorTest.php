@@ -35,4 +35,18 @@ final class CalculatorTest extends TestCase
         $this->assertSame(1000, $r['discount_amount']);
         $this->assertSame(0, $r['total']);
     }
+    public function testDescriptionOptionalWhenProductAttached(): void
+    {
+        $base = ['customer_id' => 1, 'doc_date' => '2026-10-22', 'discount_type' => 'none', 'discount_value' => 0];
+        // product line with unchecked (empty) description passes
+        $ok = Calculator::validateDocument($base + ['sections' => [
+            ['title' => 'S', 'lines' => [['description' => '', 'product_id' => 7, 'quantity' => 1, 'unit_price' => 100, 'tax_rate' => 0]]],
+        ]]);
+        $this->assertSame([], $ok);
+        // custom line with empty description still fails
+        $errs = Calculator::validateDocument($base + ['sections' => [
+            ['title' => 'S', 'lines' => [['description' => '  ', 'product_id' => null, 'quantity' => 1, 'unit_price' => 100, 'tax_rate' => 0]]],
+        ]]);
+        $this->assertNotEmpty($errs);
+    }
 }
