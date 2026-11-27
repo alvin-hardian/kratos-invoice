@@ -357,8 +357,12 @@ $app->post('/quotations/{id}/convert', function ($req, $res, $a) use ($db) {
 $app->get('/invoices', function ($req, $res) use ($db, $twig) {
     $q = $req->getQueryParams();
     $arch = $q['arch'] ?? '0';
+    // Fully paid invoices are hidden by default; the Show paid toggle, a
+    // payment filter of "paid", or a search term brings them back.
+    $showPaid = ($q['show_paid'] ?? '') === '1' || ($q['pay'] ?? '') === 'paid' || trim((string)($q['s'] ?? '')) !== '';
     $where = '1=1'; $par = [];
     if ($arch === '0' || $arch === '1') { $where .= ' AND i.archived=?'; $par[] = (int)$arch; }
+    if (!$showPaid) $where .= " AND NOT (i.status='issued' AND (i.total - COALESCE(p.paid,0)) <= 0)";
     if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_merge($par, array_fill(0, 3, '%' . $q['s'] . '%')); }
     if (!empty($q['status'])) { $where .= ' AND i.status=?'; $par[] = $q['status']; }
     if (!empty($q['pay'])) {
@@ -555,8 +559,10 @@ $app->get('/api/grid/quotations', function ($req, $res) use ($db) {
 $app->get('/api/grid/invoices', function ($req, $res) use ($db) {
     $q = $req->getQueryParams();
     $arch = $q['arch'] ?? '0';
+    $showPaid = ($q['show_paid'] ?? '') === '1' || ($q['pay'] ?? '') === 'paid' || trim((string)($q['s'] ?? '')) !== '';
     $where = '1=1'; $par = [];
     if ($arch === '0' || $arch === '1') { $where .= ' AND i.archived=?'; $par[] = (int)$arch; }
+    if (!$showPaid) $where .= " AND NOT (i.status='issued' AND (i.total - COALESCE(p.paid,0)) <= 0)";
     if (!empty($q['s'])) { $where .= ' AND (i.number LIKE ? OR c.name LIKE ? OR i.reference LIKE ?)'; $par = array_merge($par, array_fill(0, 3, '%' . $q['s'] . '%')); }
     if (!empty($q['status'])) { $where .= ' AND i.status=?'; $par[] = $q['status']; }
     if (!empty($q['pay'])) {
