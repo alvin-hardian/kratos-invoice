@@ -19,12 +19,12 @@ function dateCell(d, type) {
 }
 function mountDataTable(elId, columns, opts) {
   var el = document.getElementById(elId);
-  if (!el || typeof DataTable === 'undefined') return; // no-JS / failed load: server table stays
+  if (!el || typeof DataTable === 'undefined') return Promise.resolve(null); // no-JS / failed load: server table stays
   var fallback = document.getElementById(elId + '-fallback');
-  fetch(el.getAttribute('data-url'), { headers: { 'Accept': 'application/json' } })
+  return fetch(el.getAttribute('data-url'), { headers: { 'Accept': 'application/json' } })
     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function(rows) {
-      new DataTable(el, Object.assign({
+      var table = new DataTable(el, Object.assign({
         data: rows,
         columns: columns,
         paging: true,
@@ -38,8 +38,9 @@ function mountDataTable(elId, columns, opts) {
         autoWidth: false
       }, opts || {}));
       if (fallback) fallback.style.display = 'none';
+      return table;
     })
-    .catch(function() { /* keep server-rendered fallback visible */ });
+    .catch(function() { return null; });
 }
 function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function fmtDateIso(iso) {

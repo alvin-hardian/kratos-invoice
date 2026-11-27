@@ -1,7 +1,7 @@
 ﻿{% extends 'layout.twig' %}
 {% block content %}
 <div class="mb-4 flex items-center gap-3"><h2 class="font-display text-2xl">Invoices</h2><a class="btn btn-primary btn-sm" href="/invoices/new">New</a></div>
-<form class="mb-3 flex flex-wrap gap-2" method="get"><input class="field max-w-xs" name="s" value="{{ q.s ?? '' }}" placeholder="Number / customer / ref"><select class="field max-w-[12rem]" name="status"><option value="">All statuses</option>{% for st in ['draft','issued','cancelled'] %}<option {{ q.status==st?'selected' }}>{{ st }}</option>{% endfor %}</select><select class="field max-w-[12rem]" name="pay"><option value="">All payments</option>{% for st in ['paid','partial','unpaid','overdue'] %}<option value="{{ st }}" {{ q.pay==st?'selected' }}>{{ st }}</option>{% endfor %}</select><select class="field max-w-[10rem]" name="arch">{% set arch = q.arch ?? '0' %}<option value="0" {{ arch=='0'?'selected' }}>Active</option><option value="1" {{ arch=='1'?'selected' }}>Archived</option><option value="all" {{ arch=='all'?'selected' }}>All</option></select><button class="btn btn-default">Filter</button></form>
+<form class="mb-3 flex flex-wrap gap-2" method="get"><input class="field max-w-xs" name="s" value="{{ q.s ?? '' }}" placeholder="Number / customer / ref"><select class="field max-w-[12rem]" name="status"><option value="">All statuses</option>{% for st in ['draft','issued','cancelled'] %}<option {{ q.status==st?'selected' }}>{{ st }}</option>{% endfor %}</select><select class="field max-w-[12rem]" name="pay"><option value="">All payments</option>{% for st in ['paid','partial','unpaid','overdue'] %}<option value="{{ st }}" {{ q.pay==st?'selected' }}>{{ st }}</option>{% endfor %}</select><select class="field max-w-[10rem]" name="arch">{% set arch = q.arch ?? '0' %}<option value="0" {{ arch=='0'?'selected' }}>Active</option><option value="1" {{ arch=='1'?'selected' }}>Archived</option><option value="all" {{ arch=='all'?'selected' }}>All</option></select><label class="flex items-center gap-2 self-center text-sm font-medium text-slate-600"><input type="checkbox" class="h-4 w-4 accent-brand-600" id="show-paid" name="show_paid" value="1" {{ ((q.show_paid ?? '') == '1' or (q.pay ?? '') == 'paid' or (q.s ?? '') != '') ? 'checked' : '' }}> Show paid</label><button class="btn btn-default">Filter</button></form>
 <div class="overflow-x-auto"><table id="igrid" class="tbl w-full text-sm" data-url="/api/grid/invoices?s={{ (q.s ?? '')|url_encode }}&status={{ (q.status ?? '')|url_encode }}&pay={{ (q.pay ?? '')|url_encode }}&arch={{ (q.arch ?? '0')|url_encode }}"></table></div>
 <table class="tbl w-full text-sm" id="igrid-fallback"><thead><tr><th class="px-3 py-2">Number</th><th class="px-3 py-2">Customer</th><th class="px-3 py-2">Date</th><th class="px-3 py-2 text-right">Total</th><th class="px-3 py-2 text-right">Paid</th><th class="px-3 py-2 text-right">Balance</th><th class="px-3 py-2">Status</th><th class="px-3 py-2"></th></tr></thead><tbody>
 {% for r in rows %}<tr class="border-t border-slate-100{% if r.overdue %} overdue-row{% endif %}"><td class="px-3 py-2 sticky-col"><a class="text-brand-600 hover:underline" href="/invoices/{{ r.id }}">{{ r.number ?? '(draft)' }}</a></td><td class="px-3 py-2">{{ r.customer_name }}</td><td class="px-3 py-2">{{ r.doc_date|d }}</td><td class="px-3 py-2 text-right">{{ r.total|idr }}</td><td class="px-3 py-2 text-right">{{ r.paid|idr }}</td><td class="px-3 py-2 text-right">{{ r.balance|idr }}</td><td class="px-3 py-2"><span class="inline-block rounded px-2 py-0.5 text-xs font-medium text-white badge-{{ r.display }}">{{ r.display }}</span>{% if r.overdue %} <span class="inline-block rounded bg-red-600 px-2 py-0.5 text-xs font-medium text-white">overdue</span>{% endif %}{% if r.archived %} <span class="inline-block rounded bg-slate-500 px-2 py-0.5 text-xs font-medium text-white">archived</span>{% endif %}</td><td class="px-3 py-2"><a class="btn btn-default btn-sm" href="/invoices/{{ r.id }}">Open</a></td></tr>{% else %}<tr><td colspan="8" class="px-3 py-4 text-center text-slate-400">No invoices.</td></tr>{% endfor %}
@@ -13,7 +13,20 @@
 <script src="{{ asset('vendor/datatables/dataTables.min.js') }}"></script>
 <script src="{{ asset('js/grids.js') }}"></script>
 <script>
-mountDataTable('igrid', [
+// Paid invoices are hidden by default to keep the working list short.
+// The toggle (or any table search) reveals them; searching always wins so
+// a paid invoice can still be found by number/customer.
+var showPaid = document.getElementById('show-paid');
+if (typeof DataTable !== 'undefined') {
+  DataTable.ext.search.push(function(settings, searchData, index, rowData) {
+    if (!settings.nTable || settings.nTable.id !== 'igrid') return true;
+    var term = settings.oPreviousSearch && settings.oPreviousSearch.search || '';
+    if (String(term).trim() !== '') return true;
+    if (showPaid && showPaid.checked) return true;
+    return !(rowData && rowData.display === 'paid');
+  });
+}
+var invoiceGrid = mountDataTable('igrid', [
   { data: 'number', title: 'Number', render: function(d, t, row) {
     if (t !== 'display' && t !== 'filter') return d;
     return '<a class="text-brand-600 hover:underline" href="/invoices/' + row.id + '">' + escapeHtml(d) + '</a>';
@@ -32,6 +45,9 @@ mountDataTable('igrid', [
   { data: 'id', title: '', orderable: false, searchable: false, render: function(d) { return '<a class="btn btn-default btn-sm" href="/invoices/' + d + '">Open</a>'; } }
 ], {
   createdRow: function(row, data) { if (data && data.overdue) row.classList.add('overdue-row'); }
+});
+if (showPaid) showPaid.addEventListener('change', function() {
+  invoiceGrid.then(function(t) { if (t) t.draw(); });
 });
 </script>
 {% endblock %}
