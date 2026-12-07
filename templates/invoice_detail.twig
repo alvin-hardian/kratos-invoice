@@ -8,7 +8,7 @@
       <div class="inv-title">{{ d.number ? '#' ~ d.number : '(draft)' }}</div>
       <div class="inv-badges">
         <span class="inline-block rounded px-2 py-0.5 text-xs font-medium text-white badge-{{ display }}">{{ display }}</span>
-        {% if d.overdue %}<span class="inline-block rounded bg-red-600 px-2 py-0.5 text-xs font-medium text-white">overdue</span>{% endif %}
+        {% if d.overdue and display != 'overdue' %}<span class="inline-block rounded bg-red-600 px-2 py-0.5 text-xs font-medium text-white">overdue</span>{% endif %}
         {% if d.archived %}<span class="inline-block rounded bg-slate-500 px-2 py-0.5 text-xs font-medium text-white">archived</span>{% endif %}
       </div>
       <div class="mt-1 text-xs text-slate-500">Doc status: {{ d.status }}{% if display != d.status and d.status != 'cancelled' %} · payment: {{ display }}{% endif %}</div>
