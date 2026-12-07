@@ -94,3 +94,25 @@ body {
   font-weight: 600;
   text-align: left;
 }
+
+/* Editor item row: qty/unit/price/tax and the multiplier + zero-price toggles
+   share one line on desktop; narrow screens keep a two-column stack. */
+.line-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.line-grid .lr-desc, .line-grid .lr-total { grid-column: 1 / -1; }
+.line-grid .lr-remove { align-self: end; }
+.line-grid .mult-ctl,
+.line-grid .waive-ctl { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.line-grid .mult-ctl .field { width: 4.5rem; flex: 0 0 auto; }
+.line-grid .mult-ctl .field + .field { width: 5.5rem; }
+.line-grid .waive-ctl .field { width: 7rem; flex: 0 0 auto; }
+@media (min-width: 768px) {
+  .line-grid { display: flex; flex-wrap: wrap; align-items: flex-end; }
+  .line-grid .lr-desc, .line-grid .lr-total { flex: 1 1 100%; }
+  .line-grid .lr-qty { flex: 0 0 3.75rem; }
+  .line-grid .lr-unit { flex: 0 1 4.5rem; min-width: 4rem; }
+  .line-grid .lr-price { flex: 1 1 6.5rem; min-width: 5rem; }
+  .line-grid .lr-tax { flex: 1 1 8.5rem; min-width: 5.5rem; }
+  .line-grid .lr-mult, .line-grid .lr-zero { flex: 0 0 auto; min-width: 0; }
+  .line-grid .lr-remove { flex: 0 0 auto; }
+  .line-grid .lr-tax select { padding-left: 0.375rem; padding-right: 1.25rem; }
+}

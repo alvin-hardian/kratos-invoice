@@ -143,19 +143,19 @@ function render(){
       const c=document.createElement('div'); c.className='rounded-lg border border-slate-200 bg-white p-3 mb-2';
       c.innerHTML=`
       <div class="mb-2"><select class="prod-pick field" data-s="${si}" data-l="${li}" placeholder="Type to search products, or describe a custom line below…"></select></div>
-      <div class="grid grid-cols-2 md:grid-cols-12 gap-2">
-        <div class="col-span-2 md:col-span-12"><label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="show_desc" ${showDesc(l)?'checked':''}> Description</label>
+      <div class="line-grid">
+        <div class="lr-desc"><label class="flex items-center gap-2 text-xs font-medium text-slate-600"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="show_desc" ${showDesc(l)?'checked':''}> Description</label>
         <span class="desc-ctl mt-1 block" style="${showDesc(l)?'':'display:none'}"><textarea class="field" rows="2" data-s="${si}" data-l="${li}" data-f="description" placeholder="Description">${esc(l._desc ?? l.description)}</textarea></span></div>
-        <div class="md:col-span-2"><label class="text-xs font-medium text-slate-600">Qty<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="quantity" value="${esc(fmtQty(l.quantity ?? 1, l.unit_label))}"></label></div>
-        <div class="md:col-span-2"><label class="text-xs font-medium text-slate-600">Unit<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_label" value="${esc(l.unit_label||'pcs')}" list="units"></label></div>
-        <div class="md:col-span-3"><label class="text-xs font-medium text-slate-600">Unit price (IDR)<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_price" value="${esc(l.unit_price??0)}"></label></div>
-        <div class="md:col-span-3"><label class="text-xs font-medium text-slate-600">Tax<select class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="tax_rate_id">${taxOptions(l.tax_rate_id)}</select></label></div>
-        <div class="md:col-span-2 flex items-end"><button type="button" class="btn btn-danger btn-sm" data-delline="${si}|${li}">Remove</button></div>
-        <div class="md:col-span-6"><label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="mult_enabled" ${l.mult_enabled?'checked':''}> Use multiplier</label>
-          <span class="mult-ctl mt-1 flex gap-2" style="${l.mult_enabled?'':'display:none'}"><input class="field max-w-[7rem]" data-s="${si}" data-l="${li}" data-f="mult_value" value="${esc(fmtQty(l.mult_value ?? 1))}" placeholder="e.g. 1.5"> <input class="field max-w-[9rem]" data-s="${si}" data-l="${li}" data-f="mult_label" value="${esc(l.mult_label||'days')}" placeholder="days"></span></div>
-        <div class="md:col-span-6"><label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="waived" ${l.waived?'checked':''}> Zero-price (waived)</label>
-          <span class="waive-ctl mt-1" style="${l.waived?'':'display:none'}"><select class="field max-w-[10rem]" data-s="${si}" data-l="${li}" data-f="price_mode"><option value="waived">Waived</option><option value="compliment" ${l.price_mode==='compliment'?'selected':''}>Compliment</option><option value="included" ${l.price_mode==='included'?'selected':''}>Included</option></select></span></div>
-        <div class="md:col-span-12 text-xs text-slate-500">Line total: <b class="line-amt"></b></div>
+        <div class="lr-qty"><label class="text-xs font-medium text-slate-600">Qty<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="quantity" value="${esc(fmtQty(l.quantity ?? 1, l.unit_label))}"></label></div>
+        <div class="lr-unit"><label class="text-xs font-medium text-slate-600">Unit<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_label" value="${esc(l.unit_label||'pcs')}" list="units"></label></div>
+        <div class="lr-price"><label class="text-xs font-medium text-slate-600">Unit price (IDR)<input class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="unit_price" value="${esc(l.unit_price??0)}"></label></div>
+        <div class="lr-tax"><label class="text-xs font-medium text-slate-600">Tax<select class="field mt-0.5" data-s="${si}" data-l="${li}" data-f="tax_rate_id">${taxOptions(l.tax_rate_id)}</select></label></div>
+        <div class="lr-mult"><label class="flex items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="mult_enabled" ${l.mult_enabled?'checked':''}> Multiplier</label>
+          <span class="mult-ctl" style="${l.mult_enabled?'':'display:none'}"><input class="field" data-s="${si}" data-l="${li}" data-f="mult_value" value="${esc(fmtQty(l.mult_value ?? 1))}" placeholder="e.g. 1.5"> <input class="field" data-s="${si}" data-l="${li}" data-f="mult_label" value="${esc(l.mult_label||'days')}" placeholder="days"></span></div>
+        <div class="lr-zero"><label class="flex items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" class="h-4 w-4 accent-brand-600" data-s="${si}" data-l="${li}" data-f="waived" ${l.waived?'checked':''}> Zero price</label>
+          <span class="waive-ctl" style="${l.waived?'':'display:none'}"><select class="field" data-s="${si}" data-l="${li}" data-f="price_mode"><option value="waived">Waived</option><option value="compliment" ${l.price_mode==='compliment'?'selected':''}>Compliment</option><option value="included" ${l.price_mode==='included'?'selected':''}>Included</option></select></span></div>
+        <div class="lr-remove"><button type="button" class="btn btn-danger btn-sm" data-delline="${si}|${li}">Remove</button></div>
+        <div class="lr-total text-xs text-slate-500">Line total: <b class="line-amt"></b></div>
       </div>`;
       lw.appendChild(c);
     });
@@ -189,6 +189,12 @@ function bind(){
           if(card){
             const ctl=card.querySelector(f==='mult_enabled' ? '.mult-ctl' : (f==='show_desc' ? '.desc-ctl' : '.waive-ctl'));
             if(ctl) ctl.style.display=el.checked?'':'none';
+          }
+          // Enabling the multiplier without touching its inputs must still use
+          // the value shown in them (older lines can carry no mult_value).
+          if(f==='mult_enabled' && el.checked){
+            if(l.mult_value === null || l.mult_value === undefined || l.mult_value === '') l.mult_value = 1;
+            if(!l.mult_label) l.mult_label = 'days';
           }
         }
         else l[f]=el.value;
