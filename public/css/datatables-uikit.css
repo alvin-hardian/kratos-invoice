@@ -29,6 +29,16 @@ table.dataTable tbody tr:hover td { background: #f6f1fe; }
 .dt-container .dt-paging .dt-paging-button.disabled { opacity: 0.45; cursor: default; }
 table.dataTable td .num { text-align: right; display: block; }
 table.dataTable td .lbl { white-space: nowrap; }
+/* Overdue rows: DataTables paints cell backgrounds white and layers stripe/hover/
+   order-column overlays as inset box-shadows, so tint and clear them explicitly. */
+table.dataTable tbody tr.overdue-row > td {
+  background: #fef2f2 !important;
+  box-shadow: none !important;
+}
+table.dataTable tbody tr.overdue-row:hover > td { background: #fee2e2 !important; }
+table.dataTable tbody tr.overdue-row > td.sticky-col { background: #fef2f2 !important; }
+table.dataTable tbody tr.overdue-row:hover > td.sticky-col { background: #fee2e2 !important; }
+table.dataTable tbody tr.overdue-row > td:first-child { box-shadow: inset 3px 0 0 #dc2626 !important; }
 /* Keep sort arrows visible against the brand header */
 table.dataTable thead .dt-column-order::before,
 table.dataTable thead .dt-column-order::after { opacity: 0.55; }

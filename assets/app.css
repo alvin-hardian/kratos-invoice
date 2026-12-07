@@ -42,6 +42,11 @@ body {
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .overdue-row { background: #fef2f2; border-left: 3px solid #dc2626; }
 .overdue-row:hover { background: #fee2e2; }
+/* Cells carry their own background in table styles, so tint them too. */
+.overdue-row > td { background: #fef2f2; }
+.overdue-row:hover > td { background: #fee2e2; }
+.overdue-row > td.sticky-col { background: #fef2f2; }
+.overdue-row:hover > td.sticky-col { background: #fee2e2; }
 .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 #e2e8f0; }
 
 /* Shared form controls */
