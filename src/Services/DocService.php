@@ -9,7 +9,7 @@ use PDO;
 final class DocService
 {
     /** Whether the connected DB has invoices.show_signature (old DBs may be unmigrated). */
-    private static function invoiceHasSignature(PDO $db): bool
+    public static function hasSignatureColumn(PDO $db): bool
     {
         static $cache = [];
         $key = spl_object_id($db);
@@ -46,6 +46,33 @@ final class DocService
         $st = $db->prepare('SELECT COUNT(*) c FROM payments WHERE invoice_id=? AND voided_at IS NULL');
         $st->execute([$invoiceId]);
         return ((int)$st->fetch()['c']) > 0;
+    }
+
+    /**
+     * Toggle only the PDF signature placeholder on an issued invoice.
+     * Deliberately leaves every financial/content column untouched so issued
+     * documents don't go through the draft edit/save path.
+     */
+    public static function setInvoiceSignature(PDO $db, int $id, bool $show, ?int $actor): void
+    {
+        if (!self::hasSignatureColumn($db)) throw new \RuntimeException('Signature placeholder requires the database migration.');
+        $db->beginTransaction();
+        try {
+            $st = $db->prepare('SELECT status, show_signature FROM invoices WHERE id=? FOR UPDATE');
+            $st->execute([$id]);
+            $row = $st->fetch();
+            if (!$row) throw new \RuntimeException('Invoice not found.');
+            if ($row['status'] !== 'issued') throw new \RuntimeException('Only issued invoices can change the signature placeholder.');
+            $val = $show ? 1 : 0;
+            if ((int)$row['show_signature'] !== $val) {
+                $db->prepare('UPDATE invoices SET show_signature=? WHERE id=?')->execute([$val, $id]);
+                Repo::audit($db, 'invoice', $id, 'signature', $actor, $val ? 'show_signature:on' : 'show_signature:off');
+            }
+            $db->commit();
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
     }
 
     public static function normalizePayload(array $post, PDO $db): array
@@ -124,12 +151,10 @@ final class DocService
                 $row = $st->fetch();
                 if (!$row) throw new \RuntimeException('Document not found.');
                 if ($row['status'] !== 'draft') {
-                    // Issued invoices stay editable until money moves.
-                    if (!($kind === 'invoice' && $row['status'] === 'issued' && !self::hasActivePayments($db, $id))) {
-                        throw new \RuntimeException($row['status'] === 'issued' ? 'Cannot edit: payments already recorded.' : 'Only drafts can be edited.');
-                    }
+                    // Issued/cancelled documents are never rewritten through the draft path.
+                    throw new \RuntimeException('Only drafts can be edited.');
                 }
-                if ($kind === 'invoice' && self::invoiceHasSignature($db)) {
+                if ($kind === 'invoice' && self::hasSignatureColumn($db)) {
                     $u = $db->prepare("UPDATE $t SET customer_id=?, doc_date=?, $dateCol=?, reference=?, subtotal=?, discount_type=?, discount_value=?, discount_amount=?, tax_total=?, tax_breakdown=?, total=?, dp_type=?, dp_value=?, dp_amount=?, dp_due_date=?, notes=?, terms=?, show_signature=? WHERE id=?");
                     $u->execute([$p['customer_id'], $p['doc_date'], $dateVal, $p['reference'] ?: null, $p['calc']['subtotal'], $p['discount_type'], $p['discount_value'], $p['calc']['discount_amount'], $p['calc']['tax_total'], json_encode($p['calc']['tax_breakdown']), $p['calc']['total'], $p['dp_type'], $p['dp_value'], $p['calc']['dp_amount'], $p['dp_due_date'], $p['notes'] ?: null, $p['terms'] ?: null, $sig, $id]);
                 } else {
@@ -137,7 +162,7 @@ final class DocService
                     $u->execute([$p['customer_id'], $p['doc_date'], $dateVal, $p['reference'] ?: null, $p['calc']['subtotal'], $p['discount_type'], $p['discount_value'], $p['calc']['discount_amount'], $p['calc']['tax_total'], json_encode($p['calc']['tax_breakdown']), $p['calc']['total'], $p['dp_type'], $p['dp_value'], $p['calc']['dp_amount'], $p['dp_due_date'], $p['notes'] ?: null, $p['terms'] ?: null, $id]);
                 }
             } else {
-                if ($kind === 'invoice' && self::invoiceHasSignature($db)) {
+                if ($kind === 'invoice' && self::hasSignatureColumn($db)) {
                     $u = $db->prepare("INSERT INTO $t (customer_id, doc_date, $dateCol, reference, subtotal, discount_type, discount_value, discount_amount, tax_total, tax_breakdown, total, dp_type, dp_value, dp_amount, dp_due_date, notes, terms, show_signature, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
                     $u->execute([$p['customer_id'], $p['doc_date'], $dateVal, $p['reference'] ?: null, $p['calc']['subtotal'], $p['discount_type'], $p['discount_value'], $p['calc']['discount_amount'], $p['calc']['tax_total'], json_encode($p['calc']['tax_breakdown']), $p['calc']['total'], $p['dp_type'], $p['dp_value'], $p['calc']['dp_amount'], $p['dp_due_date'], $p['notes'] ?: null, $p['terms'] ?: null, $sig, $actor]);
                 } else {
@@ -277,7 +302,7 @@ final class DocService
             $full = self::load($db, 'quote', $qid);
             $settings = Repo::settings($db);
             $due = date('Y-m-d', strtotime($full['doc_date'] . ' +' . (int)($settings['invoice_payment_days'] ?? 14) . ' days'));
-            if (self::invoiceHasSignature($db)) {
+            if (self::hasSignatureColumn($db)) {
                 $ins = $db->prepare('INSERT INTO invoices (customer_id, doc_date, due_date, reference, source_quotation_id, subtotal, discount_type, discount_value, discount_amount, tax_total, tax_breakdown, total, dp_type, dp_value, dp_amount, dp_due_date, notes, terms, show_signature, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
                 $ins->execute([$full['customer_id'], $full['doc_date'], $due, $full['reference'], $qid, $full['subtotal'], $full['discount_type'], $full['discount_value'], $full['discount_amount'], $full['tax_total'], $full['tax_breakdown'], $full['total'], $full['dp_type'], $full['dp_value'], $full['dp_amount'], $full['dp_due_date'], $full['notes'], $full['terms'], 0, $actor]);
             } else {

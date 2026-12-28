@@ -27,7 +27,14 @@
     <div><div class="k">Signature</div><div class="v">{{ d.show_signature ? 'On PDF' : '—' }}</div></div>
   </div>
   <div class="inv-actions">
-    {% if d.status=='draft' or (d.status=='issued' and not d.paid) %}<a class="btn btn-default btn-sm" href="/invoices/{{ d.id }}/edit">Edit</a>{% elseif d.status=='issued' %}<span class="btn btn-default btn-sm opacity-50" title="Locked — void all payments to edit">Edit locked</span>{% endif %}
+    {% if d.status=='draft' %}<a class="btn btn-default btn-sm" href="/invoices/{{ d.id }}/edit">Edit</a>{% endif %}
+    {% if d.status=='issued' %}
+    <form style="display:inline-flex;align-items:center;gap:.4rem" method="post" action="/invoices/{{ d.id }}/signature">{{ csrf() }}
+      <input type="hidden" name="show_signature" value="0">
+      <label class="flex items-center gap-1.5 text-sm"><input type="checkbox" class="h-4 w-4 accent-brand-600" name="show_signature" value="1" {{ d.show_signature ? 'checked' }} onchange="this.form.submit()"> Show signature placeholder on PDF</label>
+      <button class="btn btn-default btn-sm">Save signature</button>
+    </form>
+    {% endif %}
     {% if d.status=='draft' %}
     <form style="display:inline" method="post" action="/invoices/{{ d.id }}/issue">{{ csrf() }}<button class="btn btn-primary btn-sm" onclick="return confirm('Issue invoice?')">Issue</button></form>
     <form style="display:inline" method="post" action="/invoices/{{ d.id }}/delete">{{ csrf() }}<button class="btn btn-danger btn-sm" onclick="return confirm('Delete draft?')">Delete</button></form>{% endif %}

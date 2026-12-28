@@ -416,9 +416,17 @@ $app->get('/invoices/{id}', function ($req, $res, $a) use ($db, $twig) {
 });
 $app->get('/invoices/{id}/edit', function ($req, $res, $a) use ($db, $twig) {
     $d = DocService::load($db, 'invoice', (int)$a['id']);
-    $editable = $d && ($d['status'] === 'draft' || ($d['status'] === 'issued' && !$d['paid']));
-    if (!$editable) { flash('Only drafts and unpaid issued invoices can be edited.', 'danger'); return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302); }
+    if (!$d || $d['status'] !== 'draft') { flash('Only drafts can be edited. Use the signature checkbox on an issued invoice to change its PDF signature.', 'danger'); return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302); }
     return $twig->render($res, 'editor.twig', editorData($db, 'invoice', $d));
+});
+$app->post('/invoices/{id}/signature', function ($req, $res, $a) use ($db) {
+    $p = (array)$req->getParsedBody();
+    if (!check_csrf($p)) return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
+    try {
+        DocService::setInvoiceSignature($db, (int)$a['id'], !empty($p['show_signature']), $_SESSION['uid'] ?? null);
+        flash('Signature placeholder updated.');
+    } catch (\Throwable $e) { flash($e->getMessage(), 'danger'); }
+    return $res->withHeader('Location', '/invoices/' . $a['id'])->withStatus(302);
 });
 $app->post('/invoices/{id}', function ($req, $res, $a) use ($db, $twig) {
     $p = (array)$req->getParsedBody();
